@@ -1,10 +1,11 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import {
 	type CacheObservation,
 	formatCacheStatus,
 	getCacheObservation,
 	getInactivityPolicy,
+	getWarmTimestamp,
 	millisecondsUntilInactive,
 } from "./prompt-cache-status.ts";
 
@@ -22,6 +23,8 @@ function isVirtualIdentity(identity: { api: string }): boolean {
 
 export default function promptCacheStatus(pi: ExtensionAPI): void {
 	const observations = new Map<string, CacheObservation>();
+	// Pi records cache warming under the model that served the request, which a router can name differently.
+	const servedBy = new Map<string, string>();
 	let latestPhysical: { provider: string; model: string; observation: CacheObservation } | undefined;
 	let inactivityTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -36,8 +39,9 @@ export default function promptCacheStatus(pi: ExtensionAPI): void {
 		if (isVirtualIdentity(message)) return false;
 		const observation = getCacheObservation(message, now);
 		if (!observation) return false;
-		const { provider, model } = message;
+		const { provider, model, responseModel } = message;
 		const key = observationKey(provider, model);
+		if (responseModel !== undefined && responseModel !== model) servedBy.set(observationKey(provider, responseModel), key);
 		const previous = observations.get(key);
 		if (previous && previous.timestamp > observation.timestamp) return false;
 		observations.set(key, observation);
@@ -49,14 +53,31 @@ export default function promptCacheStatus(pi: ExtensionAPI): void {
 		return true;
 	}
 
+	/** Note a cache-warming request newer than the observed request it refreshed. */
+	function recordWarm(entry: SessionEntry, now: number): void {
+		const timestamp = getWarmTimestamp(entry, now);
+		if (timestamp === undefined || entry.type !== "usage") return;
+		const key = observationKey(entry.provider, entry.model);
+		const observation = observations.get(key) ?? observations.get(servedBy.get(key) ?? "");
+		if (observation && timestamp > (observation.warmedAt ?? observation.timestamp)) observation.warmedAt = timestamp;
+	}
+
 	function restore(ctx: ExtensionContext): void {
 		observations.clear();
+		servedBy.clear();
 		latestPhysical = undefined;
 		const now = Date.now();
 		for (const entry of ctx.sessionManager.getBranch()) {
+			recordWarm(entry, now);
 			if (entry.type !== "message" || entry.message.role !== "assistant") continue;
 			record(entry.message, now);
 		}
+	}
+
+	// Pi emits no extension event for a cache warm, so look for new ones when the reminder is due.
+	function refreshWarms(ctx: ExtensionContext): void {
+		const now = Date.now();
+		for (const entry of ctx.sessionManager.getBranch()) recordWarm(entry, now);
 	}
 
 	function update(ctx: ExtensionContext): void {
@@ -87,7 +108,10 @@ export default function promptCacheStatus(pi: ExtensionAPI): void {
 		);
 		const delay = millisecondsUntilInactive(observation, now, policy);
 		if (delay !== undefined) {
-			inactivityTimer = setTimeout(() => update(ctx), delay);
+			inactivityTimer = setTimeout(() => {
+				refreshWarms(ctx);
+				update(ctx);
+			}, delay);
 			inactivityTimer.unref();
 		}
 	}
@@ -115,6 +139,7 @@ export default function promptCacheStatus(pi: ExtensionAPI): void {
 	pi.on("session_shutdown", (_event, ctx) => {
 		clearTimer();
 		observations.clear();
+		servedBy.clear();
 		latestPhysical = undefined;
 		if (ctx.hasUI) ctx.ui.setStatus(STATUS_KEY, undefined);
 	});

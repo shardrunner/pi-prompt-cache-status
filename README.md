@@ -48,6 +48,7 @@ The status line updates automatically:
 | `Prompt cache: no observations`                                | No completed response for the selected model yet (under a virtual model: none on this branch). **This doesn't mean** the cache is cold.  |
 | `Prompt cache: last request 14:03; cached 40.0%`               | Local time of the latest completed request and the share of its prompt tokens read from cache.                                           |
 | `…; latest physical response on branch: anthropic/claude-test` | Under a virtual model: the actual provider and model whose response is shown. This is past branch history, **not** a prediction.         |
+| `…; warmed 14:28`                                              | Pi's cache warming (the `cacheWarming` setting) refreshed this model's cache at that time. Inactivity counts from then.                 |
 | `…; inactive 30m+ (heuristic)`                                 | At least 30 minutes have passed since that request. A reminder only, **not** a provider TTL or proof the cache was evicted.              |
 | `…; inactive 5m+ (reported TTL)`                               | `openrouter/meta/muse-spark-1.3-contributor` only: the model's reported five-minute cache TTL has passed. This **doesn't prove** a miss. |
 | `…; inactive 1h+ (Claude Code TTL)`                            | Any `claude-code/*` model: Claude Code's one-hour cache TTL has passed. This **doesn't prove** a miss.                                   |
@@ -61,7 +62,7 @@ cacheRead / (input + cacheRead + cacheWrite) × 100
 Cache writes count as misses. `cacheWrite1h` is already part of `cacheWrite`. Some
 adapters report missing cache data as zero, so `cached 0.0%` means Pi recorded no cache
 reads. It doesn't prove the provider supports caching or reported a miss. To get Pi's
-own cache-miss notices, turn on `showCacheMissNotices`.
+own cache-miss notices, turn on `notices.cacheMisses` in `/settings`.
 
 ## Behavior and limitations
 
@@ -70,6 +71,10 @@ own cache-miss notices, turn on `showCacheMissNotices`.
   are invalid token counts and timestamps.
 - The time shown is when the request was sent, not when it finished, so long requests
   reach the inactivity threshold sooner.
+- Pi's cache-warming requests (recorded as `cache_warm` usage entries, also under the model
+  that served a routed request) count as cache activity. Pi sends extensions no event for
+  them, so a warm is picked up on startup, `/tree` navigation, or when the reminder is due;
+  until then the status shows the earlier time.
 - Data is kept per physical provider/model on the active session branch and rebuilt on
   startup, reload, session switches and `/tree` navigation. Other sessions and processes
   are not tracked.
@@ -93,7 +98,7 @@ npm pack --dry-run
 ```
 
 Requires Node.js 22.19+. `check` runs strict TypeScript checking and the test suite.
-Tests use typed Pi 0.99.0 fixtures and a fake clock, and need no credentials or live
+Tests use typed Pi 1.8.0 fixtures and a fake clock, and need no credentials or live
 model calls. CI runs on Node 22.19, 24 and 26.
 
 - `index.ts`: lifecycle, branch restoration, status updates, timer cleanup.

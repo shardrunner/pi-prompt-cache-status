@@ -5,10 +5,27 @@
   "license": "MIT",
   "author": "Michael Brunner",
   "type": "module",
-  "engines": { "node": ">=22.19.0" },
-  "keywords": ["pi-package", "pi", "codex", "prompt-cache"],
-  "files": ["index.ts", "prompt-cache-status.ts", "README.md", "LICENSE", "docs/ai/design.md"],
-  "pi": { "extensions": ["./index.ts"] },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "keywords": [
+    "pi-package",
+    "pi",
+    "codex",
+    "prompt-cache"
+  ],
+  "files": [
+    "index.ts",
+    "prompt-cache-status.ts",
+    "README.md",
+    "LICENSE",
+    "docs/ai/design.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
   "scripts": {
     "test": "node --test *.test.ts",
     "typecheck": "tsc --noEmit",
@@ -25,8 +42,8 @@
     }
   },
   "devDependencies": {
-    "@earendil-works/pi-ai": "0.99.0",
-    "@earendil-works/pi-coding-agent": "0.99.0",
+    "@earendil-works/pi-ai": "1.8.0",
+    "@earendil-works/pi-coding-agent": "1.8.0",
     "@types/node": "^22.19.0",
     "typescript": "~5.9.3"
   }

@@ -617,3 +617,52 @@ for (const mode of ["tui", "rpc", "print", "json"] as const) {
 		}
 	});
 }
+
+function warm(minutes: number, provider: string = model.provider, modelId: string = model.id): SessionEntry {
+	return {
+		type: "usage",
+		id: `warm-${minutes}`,
+		parentId: null,
+		timestamp: new Date(NOW + minutes * 60_000).toISOString(),
+		kind: "cache_warm",
+		provider,
+		model: modelId,
+		usage: message().usage,
+	};
+}
+
+test("pi's cache warming keeps a restored observation active and is shown", async (t) => {
+	const h = harness(t);
+	t.mock.timers.tick(20 * 60_000);
+	// Another provider's warm of the same model id does not count.
+	h.setBranch([...entries(message()), warm(10), warm(20, "anthropic", model.id)]);
+	await h.emit(start);
+	assert.equal(h.status(), "Prompt cache: last request 14:03; cached 40.0%; warmed 14:13");
+	t.mock.timers.tick(20 * 60_000 - 1);
+	assert.doesNotMatch(h.status() ?? "", /inactive/);
+	t.mock.timers.tick(1);
+	assert.equal(h.status(), "Prompt cache: last request 14:03; cached 40.0%; warmed 14:13; inactive 30m+ (heuristic)");
+});
+
+test("a warm that happened while waiting is found when the reminder is due", async (t) => {
+	const h = harness(t);
+	await h.emit(start);
+	await h.emit({ type: "message_end", message: message() });
+	// pi warms the cache 25 minutes later; extensions get no event for it.
+	t.mock.timers.tick(25 * 60_000);
+	h.setBranch([...entries(message()), warm(25)]);
+	t.mock.timers.tick(5 * 60_000);
+	assert.equal(h.status(), "Prompt cache: last request 14:03; cached 40.0%; warmed 14:28");
+	t.mock.timers.tick(25 * 60_000);
+	assert.match(h.status() ?? "", /warmed 14:28; inactive 30m\+/);
+});
+
+test("a warm reported under the model that served the request counts for it", async (t) => {
+	const h = harness(t);
+	await h.emit(start);
+	await h.emit({ type: "message_end", message: message({ responseModel: "served-model" }) });
+	t.mock.timers.tick(10 * 60_000);
+	h.setBranch([...entries(message({ responseModel: "served-model" })), warm(10, model.provider, "served-model")]);
+	t.mock.timers.tick(20 * 60_000);
+	assert.match(h.status() ?? "", /warmed 14:13$/);
+});

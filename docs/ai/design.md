@@ -18,9 +18,10 @@ Report observations rather than inventing server-side state. Keep a personal 30-
 3. Process `message_end` directly: session persistence may not yet contain the message when the handler runs. Do not depend on scanning the branch at that point.
 4. HTTP 2xx headers are insufficient evidence and are intentionally ignored. Finalized assistant messages support both HTTP and WebSocket transports.
 5. The provider message timestamp is the request timestamp. Do not mix local completion time for live events with request time when restoring history.
-6. Use `setStatus()` for status and leave cache-miss notices to pi's `showCacheMissNotices` setting. The status is UI-only and does not add model context. Do not replace the footer or reproduce pi's accounting, layout, theme, or auto-compaction state.
+6. Use `setStatus()` for status and leave cache-miss notices to pi's `notices.cacheMisses` setting. The status is UI-only and does not add model context. Do not replace the footer or reproduce pi's accounting, layout, theme, or auto-compaction state.
 7. No activity timer in non-UI modes. At most one timer for the displayed physical model, using that pair's existing policy even under a virtual selection; clear it before replacement, on provider changes, and at shutdown. Expired observations do not schedule another timer.
-8. Do not retain sensitive prompts or introduce persistence, provider requests, background polling, or credential access.
+8. Pi's cache-warming requests (`cache_warm` usage entries, keyed by provider and the model that served the request) move inactivity to the warm time and are shown as `warmed HH:MM`; they never change the cached percentage. Pi emits no extension event for them, so read them from the branch on restore and when the reminder timer fires, not by polling.
+9. Do not retain sensitive prompts or introduce persistence, provider requests, background polling, or credential access.
 
 ## Deliberate tradeoffs
 
