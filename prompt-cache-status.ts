@@ -35,8 +35,7 @@ export function getWarmTimestamp(entry: SessionEntry, now: number): number | und
 }
 
 /** The latest request that touched the cache: the observed one or a later warm. */
-const lastActivity = (observation: CacheObservation): number =>
-	Math.max(observation.timestamp, observation.warmedAt ?? observation.timestamp);
+const lastActivity = (observation: CacheObservation): number => observation.warmedAt ?? observation.timestamp;
 
 /** The same evidence rules apply to live responses and restored history. */
 export function getCacheObservation(message: AssistantMessage, now: number): CacheObservation | undefined {
@@ -84,7 +83,7 @@ export function formatCacheStatus(
 		const date = new Date(timestamp);
 		return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 	};
-	const warmed = lastActivity(observation) > observation.timestamp ? `; warmed ${time(lastActivity(observation))}` : "";
+	const warmed = observation.warmedAt === undefined ? "" : `; warmed ${time(observation.warmedAt)}`;
 	const inactive = millisecondsUntilInactive(observation, now, policy) === undefined;
 	return `Prompt cache: last request ${time(observation.timestamp)}; cached ${observation.cachedPercent.toFixed(1)}%${warmed}${
 		inactive ? `; inactive ${policy.label}` : ""
